@@ -15,7 +15,8 @@ set(SHADER_OUTPUT_DIR "${RESOURCES_OUTPUT_DIR}/shaders")
 set(CMAKE_EXE_LINKER_FLAGS "-static")
 
 # set(CMAKE_CXX_FLAGS "-O3 -Wall -Wextra")
-# set(CMAKE_CXX_FLAGS "-g -pg -no-pie")
+set(CMAKE_CXX_FLAGS "-g -pg -no-pie")
+
 set(SRC
     ${SRC_ROOT}/Renderer.cpp
     ${SRC_ROOT}/Components.cpp
@@ -25,6 +26,8 @@ set(SRC
     ${SRC_ROOT}/DepthPyramid.cpp
     ${SRC_ROOT}/Mesh.cpp
     ${SRC_ROOT}/ObjLoader.cpp
+    ${SRC_ROOT}/SpatialHashGrid.cpp
+    ${SRC_ROOT}/BVH.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_tables.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_draw.cpp
@@ -45,12 +48,8 @@ set(SHADERS
 
 set(RESOURCES
     ${RESOURCES_ROOT}/Box.obj
-    ${RESOURCES_ROOT}/Kieliszek.obj
-    ${RESOURCES_ROOT}/Parasol.obj
-    ${RESOURCES_ROOT}/Parasolka.obj
-    ${RESOURCES_ROOT}/Stolek.obj
-    ${RESOURCES_ROOT}/Stolik.obj
-    ${RESOURCES_ROOT}/Ziemia.obj
+    ${RESOURCES_ROOT}/Sphere.obj
+    ${RESOURCES_ROOT}/Cylinder.obj
     ${RESOURCES_ROOT}/LibreBaskerville-Regular.ttf
 )
 

@@ -130,7 +130,7 @@ void main()
     uint index = gl_GlobalInvocationID.x;
     if(index >= objectCount) return;
     RenderObject object = renderObjects[index];
-    if(isVisible(object))
+    if(true || isVisible(object))
     {
         uint instanceIndex = atomicAdd(drawInstructions[object.batchID].instanceCount,1) + drawInstructions[object.batchID].firstInstance;
         instanceMapping[instanceIndex] = object.objectID;

@@ -1,116 +1,153 @@
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
-#include <GLFW/glfw3.h>
-#include <iostream>
-#include <chrono>
-#include <thread>
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <math.h>
-#include "VG/VG.h"
+#include "Input.h"
+#include "ObjLoader.h"
 #include "Physics.h"
 #include "Renderer.h"
-#include "ObjLoader.h"
 #include "UISystems.h"
+#include "VG/VG.h"
+#include <GLFW/glfw3.h>
+#include <cmath>
+#include <csignal>
+#include <float.h>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <iostream>
+#include <math.h>
+void signalHandler(int signum) { std::cerr << "Floating-point exception (" << signum << ") caught!" << std::endl; }
+
+void enableFPE() { _controlfp_s(0, ~_EM_ZERODIVIDE, _MCW_EM); }
+
+using namespace std::chrono;
 using namespace std::chrono_literals;
 using namespace ECS;
 using namespace vg;
 
-std::tuple<std::vector<glm::vec3>, std::vector<glm::vec3>, std::vector<glm::vec2>, std::vector<uint32_t>> GenerateSphereMesh()
-{
-    std::vector<glm::vec3> vertices;
-    std::vector<glm::vec3> normals;
-    std::vector<glm::vec2> uvs;
-    std::vector<uint32_t> indices;
+float Random(float min, float max) { return rand() / float(RAND_MAX) * (max - min) + min; }
+dvec3 Random3(float min, float max) { return dvec3(Random(min, max), Random(min, max), Random(min, max)); }
 
-    const int resolution = 14;
-    for (int inclination = 0; inclination <= resolution; inclination++)
-    {
-        for (int azimuth = 0; azimuth < resolution * 2; azimuth++)
-        {
-            float a = inclination / (float) resolution * glm::pi<float>();
-            float b = azimuth / (float) resolution * glm::pi<float>();
-
-            glm::vec3 p;
-            p.x = sin(a) * cos(b);
-            p.y = sin(a) * sin(b);
-            p.z = cos(a);
-            vertices.push_back(p);
-            normals.push_back(p);
-            uvs.push_back({ 0,0 });
-        }
+void AddRandomObject(std::vector<Entity> &e) {
+    int type = rand() % 3;
+    dvec3 pos = Random3(5, 100);
+    pos.x -= 50;
+    pos.y -= 50;
+    dvec3 scale = Random3(0.8, 1.2);
+    dvec3 velocity = Random3(-1, 1);
+    double mass = Random(0.3, 1.2);
+    double rest = Random(0.1, 0.4);
+    double dF = 0.3;
+    double sF = 0.4;
+    if (type == 0) {
+        e.push_back(Entity::AddEntity(
+            Transform(pos, {scale.x, scale.x, scale.x}), Collider({scale.x}),
+            RigidBody(velocity, {0, 0, 0}, {0, 0, 0}, mass, glm::dmat3(2.0 / 5.0), rest, sF, dF),
+            MeshArray(0, rand() % 3, type)
+        ));
     }
-
-    for (int i = 0; i < resolution; i++)
-    {
-        for (int j = 0; j < resolution * 2; j++)
-        {
-            indices.push_back(i * resolution * 2 + j);
-            indices.push_back(i * resolution * 2 + j + 1);
-            indices.push_back((i + 1) * resolution * 2 + j);
-
-            indices.push_back(i * resolution * 2 + j + 1);
-            indices.push_back((i + 1) * resolution * 2 + j + 1);
-            indices.push_back((i + 1) * resolution * 2 + j);
-        }
+    if (type == 1) {
+        e.push_back(Entity::AddEntity(
+            Transform(pos, scale), Collider(scale),
+            RigidBody(
+                velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                glm::dmat3(
+                    (1.0 / 12.0) * (scale.y * scale.y * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                    (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                    (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.y * scale.y * 4.0)
+                ),
+                rest, sF, dF
+            ),
+            MeshArray(0, rand() % 3, type)
+        ));
     }
-
-    return { vertices, normals,uvs,indices };
+    if (type == 2) {
+        e.push_back(Entity::AddEntity(
+            Transform(pos, {scale.y, scale.y, scale.x}), Collider(scale.x, scale.y),
+            RigidBody(
+                velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                glm::dmat3(
+                    (1.0 / 2.0) * scale.y * scale.y * 4, 0.0, 0.0, 0.0,
+                    (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4), 0.0, 0.0, 0.0,
+                    (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4)
+                ),
+                rest, sF, dF
+            ),
+            MeshArray(0, rand() % 3, type)
+        ));
+    }
+    const auto &b = e.back().GetComponent<Collider>();
+    for (int i = 0; i < 10; i++) {
+        bool colliding = false;
+        for (const auto &a : ColliderManager::components)
+            if (&a != &b && ColliderManager::AreColliding(a, b)) {
+                e.back().GetComponent<Transform>().position.z += rand() / double(RAND_MAX) * 5 + 3;
+                colliding = true;
+                break;
+            }
+        if (!colliding) break;
+    }
 }
-bool drawUI = false;
-int main()
-{
+
+int main() {
+    srand(0);
     glfwInit();
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+    /* glfwWindowHint(GLFW_DECORATED, GLFW_FALSE); */
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     glfwWindowHint(GLFW_CURSOR_HIDDEN, GLFW_TRUE);
-    GLFWwindow* window = glfwCreateWindow(1920, 1080, "Marching Cubes", nullptr, nullptr);
-    // glfwSetWindowPos(window, -1920, 0);
-    int w, h; glfwGetFramebufferSize(window, &w, &h);
+    GLFWmonitor *monitor = glfwGetPrimaryMonitor();
+    const GLFWvidmode *vidmode = glfwGetVideoMode(monitor);
+    GLFWwindow *window = glfwCreateWindow(vidmode->width, vidmode->height - 50, "Physics", nullptr, nullptr);
 
-    vg::instance = Instance({ "VK_KHR_surface", "VK_KHR_win32_surface" },
-        [](MessageSeverity severity, const char* message) {
-            if (severity < MessageSeverity::Warning);
+    int w, h;
+    glfwGetFramebufferSize(window, &w, &h);
+
+    vg::instance = Instance(
+        {"VK_KHR_surface", "VK_KHR_win32_surface"},
+        [](MessageSeverity severity, const char *message) {
+            if (severity < MessageSeverity::Warning)
+                ;
             std::cout << message << '\n' << '\n';
-        }, false);
+        },
+        false
+    );
 
     SurfaceHandle windowSurface = Window::CreateWindowSurface(vg::instance, window);
-    DeviceFeatures deviceFeatures({ Feature::LogicOp,Feature::SampleRateShading, Feature::FillModeNonSolid, Feature::MultiDrawIndirect });
-    Queue generalQueue({ QueueType::General }, 1.0f);
-    Device rendererDevice({ &generalQueue }, { "VK_KHR_swapchain","VK_EXT_sampler_filter_minmax" }, deviceFeatures, windowSurface,
-        [](auto id, auto supportedQueues, auto supportedExtensions, auto type, DeviceLimits limits, DeviceFeatures features) {
-            return (type == DeviceType::Dedicated);
-        });
+    DeviceFeatures deviceFeatures(
+        {Feature::LogicOp, Feature::SampleRateShading, Feature::FillModeNonSolid, Feature::MultiDrawIndirect}
+    );
+    Queue generalQueue({QueueType::General}, 1.0f);
+    Device rendererDevice(
+        {&generalQueue}, {"VK_KHR_swapchain", "VK_EXT_sampler_filter_minmax"}, deviceFeatures, windowSurface,
+        [](auto id, auto supportedQueues, auto supportedExtensions, auto type, DeviceLimits limits,
+           DeviceFeatures features) { return (type == DeviceType::Dedicated); }
+    );
     vg::currentDevice = &rendererDevice;
 
     Shader fragmentShader(ShaderStage::Fragment, "resources/shaders/shader.frag.spv");
     Shader vertexShader(ShaderStage::Vertex, "resources/shaders/shader.vert.spv");
-    Renderer::materials.emplace_back(
-        Material(
-            std::vector<vg::Shader*>{ &vertexShader, & fragmentShader },
-            vg::InputAssembly(vg::Primitive::Triangles, false),
-            vg::Rasterizer(false, false, vg::PolygonMode::Fill, vg::CullMode::Back, vg::FrontFace::Clockwise),
-            vg::Multisampling(1, false),
-            vg::DepthStencil(true, true, vg::CompareOp::Less),
-            vg::ColorBlending(true, vg::LogicOp::Copy, { 0,0,0,0 }, { vg::ColorBlend() }),
-            { vg::DynamicState::Viewport, vg::DynamicState::Scissor }
-        ));
+    Renderer::materials.emplace_back(Material(
+        std::vector<vg::Shader *>{&vertexShader, &fragmentShader}, vg::InputAssembly(vg::Primitive::Triangles, false),
+        vg::Rasterizer(false, false, vg::PolygonMode::Fill, vg::CullMode::Back, vg::FrontFace::Clockwise),
+        vg::Multisampling(1, false), vg::DepthStencil(true, true, vg::CompareOp::Less),
+        vg::ColorBlending(true, vg::LogicOp::Copy, {0, 0, 0, 0}, {vg::ColorBlend()}),
+        {vg::DynamicState::Viewport, vg::DynamicState::Scissor}
+    ));
 
-    Renderer::materials[0].AddVariant(VariantData{ 1.0f, 0.45f, 0.0f });
-    Renderer::materials[0].AddVariant(VariantData{ 0.0f, 1.0f, 0.2f });
-    Renderer::materials[0].AddVariant(VariantData{ 0.0f, 0.0f, 1.0f });
-
-    Renderer::materials[0].AddVariant(VariantData{ 0.8f, 0.9f, 1.0f });
-    Renderer::materials[0].AddVariant(VariantData{ 1.0f, 0.2f, 0.1f });
-    Renderer::materials[0].AddVariant(VariantData{ 0.3f, 1.0f, 0.5f });
-    Renderer::materials[0].AddVariant(VariantData{ 0.4f, 0.3f, 0.2f });
-    Renderer::materials[0].AddVariant(VariantData{ 0.3f, 0.25f, 0.22f });
-    Renderer::materials[0].AddVariant(VariantData{ 1.0f, 1.0f, 0.0f });
+    Renderer::materials[0].AddVariant(VariantData{1.0f, 0.45f, 0.0f});
+    Renderer::materials[0].AddVariant(VariantData{0.0f, 1.0f, 0.2f});
+    Renderer::materials[0].AddVariant(VariantData{0.0f, 0.0f, 1.0f});
+    Renderer::materials[0].AddVariant(VariantData{0.8f, 0.9f, 1.0f});
+    Renderer::materials[0].AddVariant(VariantData{1.0f, 0.2f, 0.1f});
+    Renderer::materials[0].AddVariant(VariantData{0.3f, 1.0f, 0.5f});
+    Renderer::materials[0].AddVariant(VariantData{0.4f, 0.3f, 0.2f});
+    Renderer::materials[0].AddVariant(VariantData{0.3f, 0.25f, 0.22f});
+    Renderer::materials[0].AddVariant(VariantData{1.0f, 1.0f, 0.0f});
 
     Renderer::Init(window, windowSurface, w, h);
     {
         {
-            auto [vertices, normals, uvs, triangles] = GenerateSphereMesh();
+            auto [vertices, normals, triangles] = LoadMesh("resources/Sphere.obj");
+            std::vector<glm::vec2> uvs(vertices.size());
             Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
         }
         {
@@ -119,215 +156,202 @@ int main()
             Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
         }
         {
-            auto [vertices, normals, triangles] = LoadMesh("resources/Kieliszek.obj");
-            std::vector<glm::vec2> uvs(vertices.size());
-            Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
-        }
-        {
-            auto [vertices, normals, triangles] = LoadMesh("resources/Parasol.obj");
-            std::vector<glm::vec2> uvs(vertices.size());
-            Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
-        }
-        {
-            auto [vertices, normals, triangles] = LoadMesh("resources/Parasolka.obj");
-            std::vector<glm::vec2> uvs(vertices.size());
-            Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
-        }
-        {
-            auto [vertices, normals, triangles] = LoadMesh("resources/Stolek.obj");
-            std::vector<glm::vec2> uvs(vertices.size());
-            Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
-        }
-        {
-            auto [vertices, normals, triangles] = LoadMesh("resources/Stolik.obj");
-            std::vector<glm::vec2> uvs(vertices.size());
-            Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
-        }
-        {
-            auto [vertices, normals, triangles] = LoadMesh("resources/Ziemia.obj");
+            auto [vertices, normals, triangles] = LoadMesh("resources/Cylinder.obj");
             std::vector<glm::vec2> uvs(vertices.size());
             Renderer::renderSystem[0].AddMesh(triangles, vertices, normals, uvs);
         }
     }
-    std::vector<Entity> glasses(1024 * 128);
-    Renderer::renderSystem[0].ReserveRenderObjects(glasses.size() + 6 + 128);
-    int r = ceil(pow(glasses.size(), 1.0 / 3.0));
-    for (int i = 0; i < glasses.size(); i++)
-    {
-        glasses[i] = Entity::AddEntity(Transform({ i % r * 1.37 * 12.0 + 250,(i / r) % r * 1.37 * 12.0 + 250,i / r / r * 1.37 * 12.0 }, { 12.0,12.0,12.0 }), MeshArray(0, 3, 2));
-    }
 
-    Entity e[6];
-    for (int i = 0; i < 6; i++)
-        e[i] = Entity::AddEntity(Transform({ 100,0,0 }), MeshArray(0, 3 + i, 2 + i));
-
+    Renderer::renderSystem[0].ReserveRenderObjects(1024 * 8);
     std::vector<Entity> rigidBodies;
-    rigidBodies.reserve(128);
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({ 0,0,-0.25 }, { 10,10,0.5 }),
-        Collider({ 10,10,0.5 }),
-        RigidBody({ 0,0,0 }, { 0,0,0 }, { 0,0,0 }, std::numeric_limits<double>::infinity(), glm::mat3(std::numeric_limits<double>::infinity()), 1.0),
-        MeshArray(0, 0, 1)
-    ));
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({ 10.501,0,10.26 }, { 0.5,10,10 }),
-        Collider({ 0.5,10,10 }),
-        RigidBody({ 0,0,0 }, { 0,0,0 }, { 0,0,0 }, std::numeric_limits<double>::infinity(), glm::mat3(std::numeric_limits<double>::infinity()), 0.2, 0.1),
-        MeshArray(0, 0, 1))
+    rigidBodies.reserve(1024 * 8);
 
-    );
     rigidBodies.push_back(Entity::AddEntity(
-        Transform({ -10.501,0,10.26 }, { 0.5,10,10 }),
-        Collider({ 0.5,10,10 }),
-        RigidBody({ 0,0,0 }, { 0,0,0 }, { 0,0,0 }, std::numeric_limits<double>::infinity(), glm::dmat3(std::numeric_limits<double>::infinity()), 0.2, 0.1),
-        MeshArray(0, 0, 1))
-
-    );
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({ 0,10.501,10.26 }, { 10,0.5,10 }),
-        Collider({ 10,0.5,10 }),
-        RigidBody({ 0,0,0 }, { 0,0,0 }, { 0,0,0 }, std::numeric_limits<double>::infinity(), glm::dmat3(std::numeric_limits<double>::infinity()), 0.2, 0.1),
-        MeshArray(0, 0, 1))
-
-    );
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({ 0,-10.501,10.26 }, { 10,0.5,10 }),
-        Collider({ 10,0.5,10 }),
-        RigidBody({ 0,0,0 }, { 0,0,0 }, { 0,0,0 }, std::numeric_limits<double>::infinity(), glm::dmat3(std::numeric_limits<double>::infinity()), 0.2, 0.1),
+        Transform({0, 0, 0}, {100, 100, 1}), Collider({100, 100, 1}),
+        RigidBody(
+            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+        ),
         MeshArray(0, 0, 1)
     ));
 
+    rigidBodies.push_back(Entity::AddEntity(
+        Transform({0, 125, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{1, 0, 0})),
+        Collider({150, 30, 1}),
+        RigidBody(
+            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+        ),
+        MeshArray(0, 0, 1)
+    ));
+
+    rigidBodies.push_back(Entity::AddEntity(
+        Transform({0, -125, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{1, 0, 0})),
+        Collider({150, 30, 1}),
+        RigidBody(
+            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+        ),
+        MeshArray(0, 0, 1)
+    ));
+    rigidBodies.push_back(Entity::AddEntity(
+        Transform({125, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{0, -1, 0})),
+        Collider({30, 150, 1}),
+        RigidBody(
+            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+        ),
+        MeshArray(0, 0, 1)
+    ));
+
+    rigidBodies.push_back(Entity::AddEntity(
+        Transform({-125, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{0, -1, 0})),
+        Collider({30, 150, 1}),
+        RigidBody(
+            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+        ),
+        MeshArray(0, 0, 1)
+    ));
+
+    SettingsSystem::subStepCount = 4;
+    SettingsSystem::stop = 0;
+
+    /* srand(0); */
+    /* for (int i = 0; i < 100; i++) { */
+    /*     for (int j = 0; j < 10; j++) AddRandomObject(rigidBodies); */
+    /*  */
+    /*     auto start = high_resolution_clock::now(); */
+    /*     for (int j = 0; j < 100; j++) Physics::Update(); */
+    /*     auto end = high_resolution_clock::now(); */
+    /*  */
+    /*     std::cout << duration_cast<microseconds>(end - start).count() / 1000.0 << '\n'; */
+    /* } */
+
+    float size = 0.15;
+    int rows = 10;
+    int count = 0;
+    for (int i = 0; i < rows * rows * rows; i++) {
+        float x = i % rows;
+        float y = (i / rows) % rows;
+        float z = (i / rows / rows) % rows;
+
+        if (x > 0 && x < rows - 1 && y > 0 && y < rows - 1 && z > 0 && z < rows - 1) continue;
+        count++;
+        x *= size * 3.1;
+        y *= size * 3.1;
+        z *= size * 3.1;
+        rigidBodies.push_back(Entity::AddEntity(
+            Transform({x, y, z + 3}, {size, size, size}), Collider(size), Particle({0, 0, 0}, 0.03), MeshArray(0, 2, 0)
+        ));
+    }
+
+    for (int i = 0; i < count; i++) {
+        for (int j = 0; j < count; j++) {
+            if (i == j) continue;
+            auto &a = rigidBodies[rigidBodies.size() - j - 1];
+            auto &b = rigidBodies[rigidBodies.size() - i - 1];
+            auto d = glm::distance(a.GetComponent<Transform>().position, b.GetComponent<Transform>().position);
+            if (0.8 < d && d < 5.9) continue;
+            ParticlePhysics::distConstraints.push_back(
+                DistanceConstraint(&a.GetComponent<Particle>(), &b.GetComponent<Particle>(), 0.41)
+            );
+        }
+    }
     UISystem::Init(window, 2, GPUDrivenRendererSystem::renderPass);
 
-    Transform cameraTransform({ 94.5,-25.0,14.5 }, { 1.0,1.0,1.0 }, glm::angleAxis(glm::radians(-15.0), glm::dvec3{ 1.0,0.0,0.0 }));
-    static float fov = 70;
-    glfwSetScrollCallback(window, [](GLFWwindow* window, double scrollx, double scrolly)
-        {
-            fov = fov - pow(scrolly, 3);
-            if (fov < 0) fov = 0;
-            if (fov > 180) fov = 180;
-        });
+    Transform cameraTransform(
+        {0, -30, 12}, {1.0, 1.0, 1.0}, glm::angleAxis(glm::radians(-0.0), glm::dvec3{1.0, 0.0, 0.0})
+    );
+    static float fov = 60;
+    glfwSetScrollCallback(window, [](GLFWwindow *window, double scrollx, double scrolly) {
+        fov = fov - pow(scrolly, 3);
+        if (fov < 0) fov = 1;
+        if (fov > 180) fov = 179;
+    });
     glm::dvec2 lastMousePos;
     glfwGetCursorPos(window, &lastMousePos.x, &lastMousePos.y);
-    while (!glfwWindowShouldClose(window))
-    {
+    int frame = 0;
+    Input::Init(window);
+    std::signal(SIGFPE, signalHandler);
+    enableFPE();
+    while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         if (glfwGetKey(window, GLFW_KEY_ESCAPE)) glfwSetWindowShouldClose(window, true);
 
-        {
-            glm::dvec2 mousePos;
-            glfwGetCursorPos(window, &mousePos.x, &mousePos.y);
-            auto mouseDelta = (lastMousePos - mousePos) * 0.00006 * (double) fov;
-            lastMousePos = mousePos;
-
-            if (!ImGui::GetIO().WantCaptureMouse)
-            {
-                if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_1))
-                {
-                    auto rotation = glm::rotate(cameraTransform.rotation, mouseDelta.x, { 0,0,1 });
-                    cameraTransform.rotation = glm::rotate(rotation, mouseDelta.y, { 1,0,0 });
-                }
-
-                if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_2))
-                {
-                    auto rotation = glm::rotate(rigidBodies[0].GetComponent<Transform>().rotation, mouseDelta.x, { 0,1,0 });
-                    rigidBodies[0].GetComponent<Transform>().rotation = glm::rotate(rotation, mouseDelta.y, { 1,0,0 });
-                }
-            }
-
-            double speed = 0.06;
-            if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT))
-                speed *= 0.2;
-            if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL))
-                speed *= 6;
-
-            if (glfwGetKey(window, GLFW_KEY_Q))
-                cameraTransform.position -= cameraTransform.Up() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_E))
-                cameraTransform.position += cameraTransform.Up() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_W))
-                cameraTransform.position += cameraTransform.Forward() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_S))
-                cameraTransform.position -= cameraTransform.Forward() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_D))
-                cameraTransform.position += cameraTransform.Right() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_A))
-                cameraTransform.position -= cameraTransform.Right() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_E))
-                cameraTransform.position += cameraTransform.Up() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_Q))
-                cameraTransform.position -= cameraTransform.Up() * speed;
-
-            if (glfwGetKey(window, GLFW_KEY_UP))
-                rigidBodies[0].GetComponent<Transform>().position += glm::dvec3{ 0,0,1 } *speed;
-
-            if (glfwGetKey(window, GLFW_KEY_DOWN))
-                rigidBodies[0].GetComponent<Transform>().position -= glm::dvec3{ 0,0,1 } *speed;
-
-            if (glfwGetKey(window, GLFW_KEY_RIGHT))
-                rigidBodies[0].GetComponent<Transform>().position += glm::dvec3{ 1,0,0 } *speed;
-
-            if (glfwGetKey(window, GLFW_KEY_LEFT))
-                rigidBodies[0].GetComponent<Transform>().position -= glm::dvec3{ 1,0,0 } *speed;
-
-            if (glfwGetKey(window, GLFW_KEY_KP_8))
-                rigidBodies[0].GetComponent<Transform>().position += glm::dvec3{ 0,1,0 } *speed;
-
-            if (glfwGetKey(window, GLFW_KEY_KP_2))
-                rigidBodies[0].GetComponent<Transform>().position -= glm::dvec3{ 0,1,0 } *speed;
+        if (!ImGui::GetIO().WantCaptureMouse && glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_1)) {
+            auto mouseDelta = Input::GetMouseDelta(0.00006 * fov);
+            auto rotation = glm::rotate(cameraTransform.rotation, mouseDelta.x, {0, 0, 1});
+            cameraTransform.rotation = glm::rotate(rotation, mouseDelta.y, {1, 0, 0});
         }
+        Input::GetMouseDelta(1);
 
-        if (!SettingsSystem::stop || SettingsSystem::doAStep)
-        {
+        glm::dvec3 move = cameraTransform.rotation * Input::GetMove(0.06);
+        cameraTransform.position += move;
+
+        if (!SettingsSystem::stop || SettingsSystem::doAStep) {
             SettingsSystem::doAStep = false;
-            Physics::restitutionMult = SettingsSystem::restitutionMultiplier;
-            Physics::staticFrictionMult = SettingsSystem::staticFrictionMultiplier;
-            Physics::dynamicFrictionMult = SettingsSystem::dynamicFrictionMultiplier;
-
+            Physics::subStepCount = SettingsSystem::subStepCount;
             Physics::Update();
 
-            if (SettingsSystem::shouldAddObject)
-            {
+            if ((glfwGetKey(window, GLFW_KEY_SPACE) && frame % 25 == 0) || SettingsSystem::shouldAddObject) {
                 SettingsSystem::shouldAddObject = false;
-                int type = rand() % 2;
-                dvec3 pos;
-                pos.x = rand() / double(RAND_MAX) * 7 - 3.5;
-                pos.y = rand() / double(RAND_MAX) * 7 - 3.5;
-                pos.z = 35;
-                dvec3 scale;
-                scale.x = rand() / double(RAND_MAX) * 1.5 + 1.75;
-                scale.y = rand() / double(RAND_MAX) * 1.5 + 1.75;
-                scale.z = rand() / double(RAND_MAX) * 1.5 + 1.75;
-                dvec3 velocity;
-                velocity.x = rand() / double(RAND_MAX) * 2 - 1;
-                velocity.y = rand() / double(RAND_MAX) * 2 - 1;
-                velocity.z = rand() / double(RAND_MAX) * 2 - 1;
-                if (type == 0)
-                {
-                    double mass = 4.0 / 3.0 * glm::pi<double>() * scale.x * scale.x * 0.2;
+                int type = (int)SettingsSystem::colliderType;
+                dvec3 pos = SettingsSystem::initialPosition;
+                dvec3 scale = SettingsSystem::colliderParameters;
+                dvec3 velocity = SettingsSystem::initialVelocity;
+                double mass = SettingsSystem::mass;
+                double rest = SettingsSystem::restitution;
+                double dF = SettingsSystem::dynamicFriction;
+                double sF = SettingsSystem::staticFriction;
+                if (type == 0) {
                     rigidBodies.push_back(Entity::AddEntity(
-                        Transform(pos, { scale.x,scale.x,scale.x }),
-                        Collider({ scale.x }),
-                        RigidBody(velocity, { 0,0,0 }, { 0,0,0 }, mass, glm::dmat3(2.0 / 5.0), 0.25),
+                        Transform(pos, {scale.x, scale.x, scale.x}), Collider({scale.x}),
+                        RigidBody(velocity, {0, 0, 0}, {0, 0, 0}, mass, glm::dmat3(2.0 / 5.0), rest, sF, dF),
                         MeshArray(0, rand() % 3, type)
                     ));
                 }
-                if (type == 1)
-                {
-                    double mass = scale.x * 2.0 * scale.y * 2.0 * scale.z * 2.0;
+                if (type == 1) {
                     rigidBodies.push_back(Entity::AddEntity(
-                        Transform(pos, scale),
-                        Collider(scale),
-                        RigidBody(velocity, { 0,0,0 }, { 0,0,0 }, mass, glm::dmat3(1.0 / 12.0 * (pow(scale.x * 2.0, 2.0) + pow(scale.z * 2.0, 2.0)), 0, 0, 0, 1.0 / 12.0 * (pow(scale.y * 2.0, 2.0) + pow(scale.z * 2.0, 2.0)), 0, 0, 0, 1.0 / 12.0 * (pow(scale.x * 2.0, 2.0) + pow(scale.y * 2.0, 2.0))), 0.25),
+                        Transform(pos, scale), Collider(scale),
+                        RigidBody(
+                            velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                            glm::dmat3(
+                                (1.0 / 12.0) * (scale.y * scale.y * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                                (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                                (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.y * scale.y * 4.0)
+                            ),
+                            rest, sF, dF
+                        ),
                         MeshArray(0, rand() % 3, type)
                     ));
+                }
+                if (type == 2) {
+                    rigidBodies.push_back(Entity::AddEntity(
+                        Transform(pos, {scale.y, scale.y, scale.x}), Collider(scale.x, scale.y),
+                        RigidBody(
+                            velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                            glm::dmat3(
+                                (1.0 / 2.0) * scale.y * scale.y * 4, 0.0, 0.0, 0.0,
+                                (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4), 0.0, 0.0, 0.0,
+                                (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4)
+                            ),
+                            rest, sF, dF
+                        ),
+                        MeshArray(0, rand() % 3, type)
+                    ));
+                }
+                const auto &b = rigidBodies.back().GetComponent<Collider>();
+                for (int i = 0; i < 10; i++) {
+                    bool colliding = false;
+                    for (const auto &a : ColliderManager::components)
+                        if (&a != &b && ColliderManager::AreColliding(a, b)) {
+                            rigidBodies.back().GetComponent<Transform>().position.z +=
+                                rand() / double(RAND_MAX) * 5 + 3;
+                            colliding = true;
+                            break;
+                        }
+                    if (!colliding) break;
                 }
             }
         }
@@ -335,19 +359,11 @@ int main()
         glfwGetWindowSize(window, &w, &h);
 
         Renderer::DrawFrame(cameraTransform, glm::radians(fov));
-        if (glfwGetKey(window, GLFW_KEY_I)) drawUI = true;
-        if (glfwGetKey(window, GLFW_KEY_U)) drawUI = false;
-
-        if (drawUI)
-        {
-            UISystem::Begin();
-            SettingsSystem::Run();
-            IDDisplaySystem::Run(cameraTransform, glm::radians(fov), (float) w / (float) h);
-            CollisionDisplaySystem::Run();
-            LoggerSystem::Run();
-            UISystem::End(Renderer::GetCurrentCmdBuffer());
-        }
+        UISystem::Begin();
+        SettingsSystem::Run();
+        UISystem::End(Renderer::GetCurrentCmdBuffer());
         Renderer::Present(generalQueue);
+        frame++;
     }
     UISystem::Destroy();
     Renderer::Destroy();
