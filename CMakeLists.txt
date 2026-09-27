@@ -1,106 +1,116 @@
 cmake_minimum_required(VERSION 3.30.1)
 
 project(Physics)
-
 set(CMAKE_CXX_STANDARD 23)
-add_definitions(-DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
+
+option(PHYSICS_BUILD_TESTS "Build tests" ON)
 
 set(TESTS_ROOT "${PROJECT_SOURCE_DIR}/tests")
 set(SRC_ROOT "${PROJECT_SOURCE_DIR}/src")
 set(RESOURCES_ROOT "${PROJECT_SOURCE_DIR}/resources")
 set(RESOURCES_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/resources")
-set(SHADER_COMPILER_DIR "C:/VulkanSDK/1.3.261.1/Bin/glslc.exe")
 set(SHADER_ROOT "${SRC_ROOT}/shaders")
 set(SHADER_OUTPUT_DIR "${RESOURCES_OUTPUT_DIR}/shaders")
-set(CMAKE_EXE_LINKER_FLAGS "-static")
 
-# set(CMAKE_CXX_FLAGS "-O3 -Wall -Wextra")
-set(CMAKE_CXX_FLAGS "-g -pg -no-pie")
-
-set(SRC
-    ${SRC_ROOT}/Renderer.cpp
-    ${SRC_ROOT}/Components.cpp
-    ${SRC_ROOT}/Constraints.cpp
-    ${SRC_ROOT}/ColliderManager.cpp
-    ${SRC_ROOT}/GPUDrivenRendererSystem.cpp
-    ${SRC_ROOT}/DepthPyramid.cpp
-    ${SRC_ROOT}/Mesh.cpp
-    ${SRC_ROOT}/ObjLoader.cpp
-    ${SRC_ROOT}/SpatialHashGrid.cpp
-    ${SRC_ROOT}/BVH.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_tables.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_draw.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_widgets.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_impl_glfw.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_impl_vulkan.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/imgui/imgui_demo.cpp
-)
-
-set(SHADERS
-    ${SHADER_ROOT}/Renderer.comp
-    ${SHADER_ROOT}/ClearInstructions.comp
-    ${SHADER_ROOT}/Reduction.comp
-    ${SHADER_ROOT}/shader.frag
-    ${SHADER_ROOT}/shader.vert
-    ${SHADER_ROOT}/passthrough.vert
-)
-
-set(RESOURCES
-    ${RESOURCES_ROOT}/Box.obj
-    ${RESOURCES_ROOT}/Sphere.obj
-    ${RESOURCES_ROOT}/Cylinder.obj
-    ${RESOURCES_ROOT}/LibreBaskerville-Regular.ttf
-)
+set(CMAKE_CXX_STANDARD 23)
 
 file(MAKE_DIRECTORY ${TESTS_ROOT} ${SRC_ROOT} ${RESOURCES_ROOT} ${RESOURCES_OUTPUT_DIR} ${SHADER_ROOT} ${SHADER_OUTPUT_DIR})
 
-# SHADERS
-foreach(SHADER ${SHADERS})
-    string(REPLACE "${SHADER_ROOT}/" "" SHADER_NAME "${SHADER}")
-    add_custom_command(
-        OUTPUT "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
-        COMMAND "${SHADER_COMPILER_DIR}" "${SHADER}" -I"${CMAKE_CURRENT_SOURCE_DIR}/include" -o "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
-        DEPENDS "${SHADER}"
-        COMMENT "Compiling Shader: ${SHADER_NAME}.spv"
-    )
-    list(APPEND SHADER_DEPEND "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv")
-endforeach()
+include(FetchContent)
+FetchContent_Declare(
+  VRenderer
+  GIT_REPOSITORY "https://github.com/Sfafg/VRenderer.git"
+  GIT_TAG main
+)
+FetchContent_MakeAvailable(VRenderer)
+FetchContent_Declare(
+  glm
+  GIT_REPOSITORY https://github.com/g-truc/glm.git
+  GIT_TAG master
+)
+FetchContent_MakeAvailable(glm)
 
-add_custom_target(Shaders ALL DEPENDS ${SHADER_DEPEND})
+file(GLOB_RECURSE SRC "${SRC_ROOT}/*.cpp")
+file(GLOB_RECURSE HEADER "${SRC_ROOT}/*.h")
+
+add_library(Physics STATIC)
+
+target_link_libraries(Physics PUBLIC VRenderer_VRenderer glm)
+target_sources(Physics
+    PRIVATE
+        ${SRC}
+    PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS src
+        FILES ${HEADER}
+)
+target_precompile_headers(Physics PUBLIC "${VRenderer_SOURCE_DIR}/src/VRenderer/VRenderer.h")
+target_include_directories(Physics PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    $<INSTALL_INTERFACE:include>
+)
+
+if(PHYSICS_BUILD_TESTS)
+# SHADERS
+    find_program(GLSLC_EXECUTABLE glslc)
+    if(NOT GLSLC_EXECUTABLE)
+        message(FATAL_ERROR "glslc not found. Set GLSLC_EXECUTABLE manually or add to PATH.")
+    endif()
+
+    file(GLOB_RECURSE SHADERS "${SHADER_ROOT}/*.vert" "${SHADER_ROOT}/*.frag" "${SHADER_ROOT}/*.comp")
+    file(GLOB_RECURSE SHADER_DEPEND "${SHADER_ROOT}/*.glsl")
+
+    foreach(SHADER ${SHADERS})
+        string(REPLACE "${SHADER_ROOT}/" "" SHADER_NAME "${SHADER}")
+        add_custom_command(
+            OUTPUT "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
+            COMMAND "${GLSLC_EXECUTABLE}" -g -O0 -Werror "${SHADER}" -o "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
+            DEPENDS "${SHADER}" "${SHADER_DEPEND}"
+            COMMENT "Compiling Shader: ${SHADER_NAME}.spv"
+        )
+        list(APPEND SHADER_DEPEND "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv")
+    endforeach()
+
+    add_custom_target(Shaders ALL DEPENDS "${SHADER_DEPEND}")
 
 # RESOURCES
-foreach(RESOURCE ${RESOURCES})
-    string(REPLACE "${RESOURCES_ROOT}/" "" RESOURCE_NAME "${RESOURCE}")
-    add_custom_command(
-        OUTPUT "${RESOURCES_OUTPUT_DIR}/${RESOURCE_NAME}"
-        COMMAND ${CMAKE_COMMAND} -E copy "${RESOURCE}" "${RESOURCES_OUTPUT_DIR}/${RESOURCE_NAME}"
-        DEPENDS "${RESOURCE}"
-        COMMENT "Copying resource: ${RESOURCE_NAME}"
-    )
-    list(APPEND RESOURCE_DEPEND "${RESOURCES_OUTPUT_DIR}/${RESOURCE_NAME}")
-endforeach()
+    file(GLOB_RECURSE RESOURCES "${RESOURCES_ROOT}/*.*")
 
-add_custom_target(Resources ALL DEPENDS ${RESOURCE_DEPEND})
+    foreach(RESOURCE ${RESOURCES})
+        string(REPLACE "${RESOURCES_ROOT}/" "" RESOURCE_NAME "${RESOURCE}")
+        add_custom_command(
+            OUTPUT "${RESOURCES_OUTPUT_DIR}/${RESOURCE_NAME}"
+            COMMAND ${CMAKE_COMMAND} -E copy "${RESOURCE}" "${RESOURCES_OUTPUT_DIR}/${RESOURCE_NAME}"
+            DEPENDS "${RESOURCE}"
+            COMMENT "Copying resource: ${RESOURCE_NAME}"
+        )
+        list(APPEND RESOURCE_DEPEND "${RESOURCES_OUTPUT_DIR}/${RESOURCE_NAME}")
+    endforeach()
+
+    add_custom_target(Resources ALL DEPENDS ${RESOURCE_DEPEND})
+
+    FetchContent_Declare(
+      glfw
+      GIT_REPOSITORY https://github.com/glfw/glfw.git
+      GIT_TAG master
+      CMAKE_CACHE_ARGS
+        -DGLFW_BUILD_WAYLAND:BOOL=ON
+        -DGLFW_BUILD_X11:BOOL=OFF
+        -DGLFW_BUILD_DOCS:BOOL=OFF
+    )
+    FetchContent_MakeAvailable(glfw)
+
+    set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+      assimp
+      GIT_REPOSITORY https://github.com/assimp/assimp.git
+      GIT_TAG master
+    )
+    FetchContent_MakeAvailable(assimp)
 
 # Physics
-add_executable(Physics ${SRC} ${TESTS_ROOT}/Source.cpp)
+    add_executable(PhysicsTest ${TESTS_ROOT}/Source.cpp)
+    target_link_libraries(PhysicsTest PRIVATE Physics glfw glm assimp)
+    add_dependencies(PhysicsTest Shaders Resources)
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    target_link_libraries(Physics PRIVATE VGraphics-d glfw3 vulkan-1)
 endif()
-
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    target_link_libraries(Physics PRIVATE VGraphics glfw3 vulkan-1)
-endif()
-
-target_precompile_headers(Physics PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/VG/VG.h")
-
-target_include_directories(Physics PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
-)
-target_link_directories(Physics PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/"
-)
-add_dependencies(Physics Shaders Resources)

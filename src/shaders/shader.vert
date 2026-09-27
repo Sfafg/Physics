@@ -1,46 +1,67 @@
-#version 450
-
-struct RenderObject
-{
-    uint objectID;
-    uint batchID;
-    uint meshID;
+#version 460
+struct DrawCall {
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    uint vertexOffset;
+    uint firstInstance;
+    uint materialIndex;
+    uint meshIndex;
 };
 
-layout(std140, binding = 0) uniform CameraMatrices{
-    mat4 projection;
-    mat4 view;
-    mat4 viewProjection;
+struct BatchInfo {
+    uint objectDataOffset;
+    uint firstObjectIndex;
+    uint objectDataElementSize;
+    uint drawCall;
+    uint lods[4];
 };
 
-layout(std140, binding = 1) buffer InstanceData{
-    mat4 model[];
+struct Material {
+    vec4 color;
+    float roughness;
 };
 
-layout(std430, binding = 2) buffer RenderObjects {
-   RenderObject renderObjects[];
+layout(push_constant) uniform PushConstants {
+    mat4 cameraViewProjection;
+    vec3 camPos;
+    uint drawIdOffset;
 };
 
-layout(std430, binding = 3) buffer BatchData {
-   uint batchMaterial[];
+layout(set = 0, binding = 0) uniform LightData {
+    mat4 lightViewProjection;
+    vec3 lightDirection;
+    float padding1;
+    vec3 lightColor;
+    float padding2;
 };
+
+layout(set = 0, binding = 1) readonly buffer MaterialData { Material materials[]; };
+layout(set = 0, binding = 2) readonly buffer ObjectData { mat4 objectData[]; };
+layout(set = 0, binding = 3) readonly buffer DrawCalls { DrawCall drawCalls[]; };
 
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aUV;
-layout(location = 3) in uint aObjectID;
+layout(location = 2) in uint objectIndex;
 
-layout(location = 0) out vec3 normal;
-layout(location = 1) out vec2 uv;
+layout(location = 0) out vec4 color;
+layout(location = 1) out vec3 normal;
 layout(location = 2) out vec3 fragPosition;
-layout(location = 3) flat out vec3 cameraPosition;
-layout(location = 4) flat out uint materialID;
+layout(location = 3) out vec4 fragLightPosition;
+layout(location = 4) out float roughness;
+layout(location = 5) out vec3 cameraPosition;
 
 void main() {
-    gl_Position = viewProjection * model[aObjectID] * vec4(aPosition, 1.0);
-    normal = normalize((model[aObjectID] * vec4(aNormal,0.0)).xyz);
-    uv = aUV;
-    fragPosition = (model[aObjectID] * vec4(aPosition,1.0)).xyz;
-    cameraPosition = (inverse(view))[3].xyz;
-    materialID = batchMaterial[renderObjects[aObjectID].batchID] & 255;
+    // DrawCall drawCall = drawCalls[gl_DrawID + drawIdOffset];
+    DrawCall drawCall = drawCalls[drawIdOffset];
+    mat4 model = objectData[objectIndex];
+    Material material = materials[drawCall.materialIndex];
+
+    gl_Position = cameraViewProjection * model * vec4(aPosition, 1);
+    color = vec4(material.color);
+    normal = normalize(mat3(transpose(inverse(model))) * aNormal);
+    roughness = material.roughness;
+    fragPosition = vec3(model * vec4(aPosition, 1));
+    fragLightPosition = lightViewProjection * model * vec4(aPosition, 1);
+    cameraPosition = camPos;
 }
