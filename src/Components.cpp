@@ -65,7 +65,9 @@ glm::dvec3 Collider::LocalSupportMapping(glm::dvec3 direction) const {
         if (direction.x == 0 && direction.y == 0)
             return glm::dvec3{0, 0, direction.z > 0 ? height * 0.5f : -height * 0.5f};
 
-        glm::dvec2 t = glm::normalize(glm::dvec2{direction.x, direction.y}) * radius;
+        glm::dvec2 tt(direction.x, direction.y);
+        glm::dvec2 t = tt;
+        if (glm::dot(tt, tt) != 0) t = glm::normalize(tt) * radius;
         return glm::dvec3{t.x, t.y, direction.z > 0 ? height * 0.5f : -height * 0.5f};
     }
 

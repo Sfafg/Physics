@@ -2,6 +2,7 @@
 #include "BVH.h"
 #include <chrono>
 #include <math.h>
+#include <system_error>
 #include <unordered_map>
 using namespace std::chrono;
 
@@ -31,10 +32,12 @@ bool ColliderManager::GJK(const Collider &a, const Collider &b, Support *simplex
     // Jeżeli p1, p2, p3 są kolniowe, to znajdź nowy p3 w kierunku prostopadłym do p1, p2.
     dvec3 cross = glm::cross((dvec3)simplex[1] - (dvec3)simplex[0], (dvec3)simplex[2] - (dvec3)simplex[0]);
     if (IsVectorZero(cross, 0.000000001)) {
-        n = glm::normalize(glm::cross(
+        dvec3 c = glm::cross(
             -(dvec3)simplex[0],
             -(dvec3)simplex[1] + dvec3{((dvec3)simplex[1]).y, ((dvec3)simplex[1]).z, ((dvec3)simplex[1]).x}
-        ));
+        );
+        if (glm::dot(c, c) == 0) n = dvec3(0, 0, 1);
+        else n = glm::normalize(c);
         simplex[2] = Support(a, b, n);
     }
 
@@ -150,6 +153,7 @@ void ColliderManager::EPA(
     triangles.emplace_back(EPATriangle(polytope, {3, 1, 2}));
 
     bool useCached = collisionsCache.contains(CollisionPair(&a, &b));
+    useCached = false;
     dvec3 cachedNormal;
     if (useCached) cachedNormal = -collisionsCache.at(CollisionPair(&a, &b));
 
@@ -228,7 +232,8 @@ bool AABBSphereCollision(const Collider &box, const Collider &sphere, Penetratio
     double d = glm::dot(n, n);
     if (d < sphereC.radius * sphereC.radius) {
         d = glm::sqrt(d);
-        n /= d;
+        if (d == 0) n = glm::dvec3(0, 0, 1);
+        else n /= d;
         glm::dvec3 p1 = closestPoint;
         glm::dvec3 p2 = sphereT.position - n * sphereC.radius;
         p1 = dquat(glm::inverse(boxT.rotation)) * (p1 - dvec3(boxT.position));
@@ -255,7 +260,8 @@ bool ColliderManager::GetPenetration(const Collider &a, const Collider &b, Penet
 
     if (sqrDist >= pow(a.boundingSphereRadius + b.boundingSphereRadius, 2)) { return false; }
     double dist = sqrt(sqrDist);
-    normal /= dist;
+    if (dist == 0) normal = dvec3(0, 0, 1);
+    else normal /= dist;
     dvec3 s1 = a.SupportMapping(normal);
     dvec3 s2 = b.SupportMapping(-normal);
 
@@ -359,7 +365,8 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
 
         if (d >= pow(radiusA + radiusB, 2)) continue;
         d = glm::sqrt(d);
-        normal /= d;
+        if (d == 0) normal = dvec3(0, 0, 1);
+        else normal /= d;
         dvec3 s1 = a.SupportMapping(normal) + normal * (speedA * deltaT * 2 + 1);
         dvec3 s2 = b.SupportMapping(-normal) - normal * (speedB * deltaT * 2 + 1);
 

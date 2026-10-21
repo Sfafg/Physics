@@ -1,4 +1,5 @@
 #include "Constraints.h"
+#include <cassert>
 
 std::tuple<dvec3, double> ApplyPositionDelta(
     dvec3 changeNormal, double changeMagnitude, RigidBody &a, dvec3 r1, RigidBody &b, dvec3 r2, double alpha
@@ -107,7 +108,7 @@ void PenetrationConstraint::SolveVelocities(double restitutionCutoff, double del
     Transform &bTr = b->GetComponent<Transform>();
     dvec3 r1 = GetR1();
     dvec3 r2 = GetR2();
-    dvec3 velocity;
+    dvec3 velocity(0, 0, 0);
     if (a->HasComponent<RigidBody>()) {
         velocity +=
             a->GetComponent<RigidBody>().velocity + glm::cross(a->GetComponent<RigidBody>().angularVelocity, r1);
@@ -208,7 +209,6 @@ void PenetrationConstraint::SolveVelocities(double restitutionCutoff, double del
              );
     } else w2 = b->GetComponent<Particle>().inverseMass;
     dvec3 p = deltaV / (w1 + w2);
-
     if (a->HasComponent<RigidBody>()) a->GetComponent<RigidBody>().ApplyVelocityImpulse(p, r1);
     else a->GetComponent<Particle>().ApplyVelocityImpulse(p);
     if (b->HasComponent<RigidBody>()) b->GetComponent<RigidBody>().ApplyVelocityImpulse(-p, r2);

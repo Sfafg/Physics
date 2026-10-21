@@ -1,5 +1,6 @@
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#define GLFW_INCLUDE_NONE
 #include "Input.h"
 #include "ObjLoader.h"
 #include "Physics.h"
@@ -14,9 +15,17 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <iostream>
 #include <math.h>
+#include <fenv.h>
+
+extern "C" {
+typedef struct VkInstance_T *VkInstance;
+typedef struct VkSurfaceKHR_T *VkSurfaceKHR;
+int glfwCreateWindowSurface(VkInstance instance, GLFWwindow *window, const void *allocator, VkSurfaceKHR *surface);
+}
+
 void signalHandler(int signum) { std::cerr << "Floating-point exception (" << signum << ") caught!" << std::endl; }
 
-void enableFPE() { _controlfp_s(0, ~_EM_ZERODIVIDE, _MCW_EM); }
+void enableFPE() { feenableexcept(FE_DIVBYZERO | FE_INVALID | FE_OVERFLOW); }
 
 using namespace std::chrono;
 using namespace std::chrono_literals;
@@ -38,41 +47,47 @@ void AddRandomObject(std::vector<Entity> &e) {
     double dF = 0.3;
     double sF = 0.4;
     if (type == 0) {
-        e.push_back(Entity::AddEntity(
-            Transform(pos, {scale.x, scale.x, scale.x}), Collider({scale.x}),
-            RigidBody(velocity, {0, 0, 0}, {0, 0, 0}, mass, glm::dmat3(2.0 / 5.0), rest, sF, dF),
-            MeshArray(0, rand() % 3, type)
-        ));
+        e.push_back(
+            Entity::AddEntity(
+                Transform(pos, {scale.x, scale.x, scale.x}), Collider({scale.x}),
+                RigidBody(velocity, {0, 0, 0}, {0, 0, 0}, mass, glm::dmat3(2.0 / 5.0), rest, sF, dF),
+                MeshArray(0, rand() % 3, type)
+            )
+        );
     }
     if (type == 1) {
-        e.push_back(Entity::AddEntity(
-            Transform(pos, scale), Collider(scale),
-            RigidBody(
-                velocity, {0, 0, 0}, {0, 0, 0}, mass,
-                glm::dmat3(
-                    (1.0 / 12.0) * (scale.y * scale.y * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
-                    (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
-                    (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.y * scale.y * 4.0)
+        e.push_back(
+            Entity::AddEntity(
+                Transform(pos, scale), Collider(scale),
+                RigidBody(
+                    velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                    glm::dmat3(
+                        (1.0 / 12.0) * (scale.y * scale.y * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                        (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                        (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.y * scale.y * 4.0)
+                    ),
+                    rest, sF, dF
                 ),
-                rest, sF, dF
-            ),
-            MeshArray(0, rand() % 3, type)
-        ));
+                MeshArray(0, rand() % 3, type)
+            )
+        );
     }
     if (type == 2) {
-        e.push_back(Entity::AddEntity(
-            Transform(pos, {scale.y, scale.y, scale.x}), Collider(scale.x, scale.y),
-            RigidBody(
-                velocity, {0, 0, 0}, {0, 0, 0}, mass,
-                glm::dmat3(
-                    (1.0 / 2.0) * scale.y * scale.y * 4, 0.0, 0.0, 0.0,
-                    (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4), 0.0, 0.0, 0.0,
-                    (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4)
+        e.push_back(
+            Entity::AddEntity(
+                Transform(pos, {scale.y, scale.y, scale.x}), Collider(scale.x, scale.y),
+                RigidBody(
+                    velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                    glm::dmat3(
+                        (1.0 / 2.0) * scale.y * scale.y * 4, 0.0, 0.0, 0.0,
+                        (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4), 0.0, 0.0, 0.0,
+                        (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4)
+                    ),
+                    rest, sF, dF
                 ),
-                rest, sF, dF
-            ),
-            MeshArray(0, rand() % 3, type)
-        ));
+                MeshArray(0, rand() % 3, type)
+            )
+        );
     }
     const auto &b = e.back().GetComponent<Collider>();
     for (int i = 0; i < 10; i++) {
@@ -101,8 +116,12 @@ int main() {
     int w, h;
     glfwGetFramebufferSize(window, &w, &h);
 
-    vg::instance = Instance(
-        {"VK_KHR_surface", "VK_KHR_win32_surface"},
+    uint32_t glfwExtensionCount = 0;
+    const char **glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+    std::vector<const char *> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
+    extensions.push_back("VK_KHR_get_physical_device_properties2");
+    vg::instance = new Instance(
+        extensions,
         [](MessageSeverity severity, const char *message) {
             if (severity < MessageSeverity::Warning)
                 ;
@@ -111,7 +130,9 @@ int main() {
         false
     );
 
-    SurfaceHandle windowSurface = Window::CreateWindowSurface(vg::instance, window);
+    vg::SurfaceHandle windowSurface;
+    glfwCreateWindowSurface(*(VkInstance *)vg::instance, (GLFWwindow *)window, nullptr, (VkSurfaceKHR *)&windowSurface);
+
     DeviceFeatures deviceFeatures(
         {Feature::LogicOp, Feature::SampleRateShading, Feature::FillModeNonSolid, Feature::MultiDrawIndirect}
     );
@@ -166,55 +187,81 @@ int main() {
     std::vector<Entity> rigidBodies;
     rigidBodies.reserve(1024 * 8);
 
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({0, 0, 0}, {100, 100, 1}), Collider({100, 100, 1}),
-        RigidBody(
-            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
-        ),
-        MeshArray(0, 0, 1)
-    ));
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({0, 0, 0}, {100, 100, 1}), Collider({100, 100, 1}),
+            RigidBody(
+                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+            ),
+            MeshArray(0, 0, 1)
+        )
+    );
 
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({0, 125, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{1, 0, 0})),
-        Collider({150, 30, 1}),
-        RigidBody(
-            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
-        ),
-        MeshArray(0, 0, 1)
-    ));
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({0, 50, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{1, 0, 0})),
+            Collider({150, 30, 1}),
+            RigidBody(
+                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+            ),
+            MeshArray(0, 0, 1)
+        )
+    );
 
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({0, -125, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{1, 0, 0})),
-        Collider({150, 30, 1}),
-        RigidBody(
-            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
-        ),
-        MeshArray(0, 0, 1)
-    ));
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({125, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{0, -1, 0})),
-        Collider({30, 150, 1}),
-        RigidBody(
-            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
-        ),
-        MeshArray(0, 0, 1)
-    ));
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({0, -50, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{1, 0, 0})),
+            Collider({150, 30, 1}),
+            RigidBody(
+                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+            ),
+            MeshArray(0, 0, 1)
+        )
+    );
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({50, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{0, -1, 0})),
+            Collider({30, 150, 1}),
+            RigidBody(
+                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+            ),
+            MeshArray(0, 0, 1)
+        )
+    );
 
-    rigidBodies.push_back(Entity::AddEntity(
-        Transform({-125, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{0, -1, 0})),
-        Collider({30, 150, 1}),
-        RigidBody(
-            {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-            glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
-        ),
-        MeshArray(0, 0, 1)
-    ));
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({-50, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{0, -1, 0})),
+            Collider({30, 150, 1}),
+            RigidBody(
+                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+            ),
+            MeshArray(0, 0, 1)
+        )
+    );
 
-    SettingsSystem::subStepCount = 4;
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({0, 0, 5}, {1, 1, 1}), Collider(1, 1),
+            RigidBody({0, 0, 0}, {0, 0, 0}, {0, 0, 0}, 2, glm::dmat3(2.0 / 5.0), 1.0, 0.4, 0.4),
+            MeshArray(0, rand() % 3, 2)
+        )
+    );
+
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({0, 0, 5}, {1, 1, 1}), Collider(1, 1),
+            RigidBody({0, 0, 0}, {0, 0, 0}, {0, 0, 0}, 2, glm::dmat3(2.0 / 5.0), 1.0, 0.4, 0.4),
+            MeshArray(0, rand() % 3, 2)
+        )
+    );
+
+    SettingsSystem::subStepCount = 8;
     SettingsSystem::stop = 0;
 
     /* srand(0); */
@@ -228,36 +275,39 @@ int main() {
     /*     std::cout << duration_cast<microseconds>(end - start).count() / 1000.0 << '\n'; */
     /* } */
 
-    float size = 0.15;
-    int rows = 10;
-    int count = 0;
-    for (int i = 0; i < rows * rows * rows; i++) {
-        float x = i % rows;
-        float y = (i / rows) % rows;
-        float z = (i / rows / rows) % rows;
+    // float size = 0.15;
+    // int rows = 10;
+    // int count = 0;
+    // for (int i = 0; i < rows * rows * rows; i++) {
+    //     float x = i % rows;
+    //     float y = (i / rows) % rows;
+    //     float z = (i / rows / rows) % rows;
 
-        if (x > 0 && x < rows - 1 && y > 0 && y < rows - 1 && z > 0 && z < rows - 1) continue;
-        count++;
-        x *= size * 3.1;
-        y *= size * 3.1;
-        z *= size * 3.1;
-        rigidBodies.push_back(Entity::AddEntity(
-            Transform({x, y, z + 3}, {size, size, size}), Collider(size), Particle({0, 0, 0}, 0.03), MeshArray(0, 2, 0)
-        ));
-    }
+    //     if (x > 0 && x < rows - 1 && y > 0 && y < rows - 1 && z > 0 && z < rows - 1) continue;
+    //     count++;
+    //     x *= size * 3.1;
+    //     y *= size * 3.1;
+    //     z *= size * 3.1;
+    //     rigidBodies.push_back(
+    //         Entity::AddEntity(
+    //             Transform({x, y, z + 3}, {size, size, size}), Collider(size), Particle({0, 0, 0}, 0.03),
+    //             MeshArray(0, 2, 0)
+    //         )
+    //     );
+    // }
 
-    for (int i = 0; i < count; i++) {
-        for (int j = 0; j < count; j++) {
-            if (i == j) continue;
-            auto &a = rigidBodies[rigidBodies.size() - j - 1];
-            auto &b = rigidBodies[rigidBodies.size() - i - 1];
-            auto d = glm::distance(a.GetComponent<Transform>().position, b.GetComponent<Transform>().position);
-            if (0.8 < d && d < 5.9) continue;
-            ParticlePhysics::distConstraints.push_back(
-                DistanceConstraint(&a.GetComponent<Particle>(), &b.GetComponent<Particle>(), 0.41)
-            );
-        }
-    }
+    // for (int i = 0; i < count; i++) {
+    //     for (int j = 0; j < count; j++) {
+    //         if (i == j) continue;
+    //         auto &a = rigidBodies[rigidBodies.size() - j - 1];
+    //         auto &b = rigidBodies[rigidBodies.size() - i - 1];
+    //         auto d = glm::distance(a.GetComponent<Transform>().position, b.GetComponent<Transform>().position);
+    //         if (0.8 < d && d < 5.9) continue;
+    //         ParticlePhysics::distConstraints.push_back(
+    //             DistanceConstraint(&a.GetComponent<Particle>(), &b.GetComponent<Particle>(), 0.41)
+    //         );
+    //     }
+    // }
     UISystem::Init(window, 2, GPUDrivenRendererSystem::renderPass);
 
     Transform cameraTransform(
@@ -294,7 +344,7 @@ int main() {
             Physics::subStepCount = SettingsSystem::subStepCount;
             Physics::Update();
 
-            if ((glfwGetKey(window, GLFW_KEY_SPACE) && frame % 25 == 0) || SettingsSystem::shouldAddObject) {
+            if ((glfwGetKey(window, GLFW_KEY_SPACE) && frame % 20 == 0) || SettingsSystem::shouldAddObject) {
                 SettingsSystem::shouldAddObject = false;
                 int type = (int)SettingsSystem::colliderType;
                 dvec3 pos = SettingsSystem::initialPosition;
@@ -305,49 +355,55 @@ int main() {
                 double dF = SettingsSystem::dynamicFriction;
                 double sF = SettingsSystem::staticFriction;
                 if (type == 0) {
-                    rigidBodies.push_back(Entity::AddEntity(
-                        Transform(pos, {scale.x, scale.x, scale.x}), Collider({scale.x}),
-                        RigidBody(velocity, {0, 0, 0}, {0, 0, 0}, mass, glm::dmat3(2.0 / 5.0), rest, sF, dF),
-                        MeshArray(0, rand() % 3, type)
-                    ));
+                    rigidBodies.push_back(
+                        Entity::AddEntity(
+                            Transform(pos, {scale.x, scale.x, scale.x}), Collider({scale.x}),
+                            RigidBody(velocity, {0, 0, 0}, {0, 0, 0}, mass, glm::dmat3(2.0 / 5.0), rest, sF, dF),
+                            MeshArray(0, rand() % 3, type)
+                        )
+                    );
                 }
                 if (type == 1) {
-                    rigidBodies.push_back(Entity::AddEntity(
-                        Transform(pos, scale), Collider(scale),
-                        RigidBody(
-                            velocity, {0, 0, 0}, {0, 0, 0}, mass,
-                            glm::dmat3(
-                                (1.0 / 12.0) * (scale.y * scale.y * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
-                                (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
-                                (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.y * scale.y * 4.0)
+                    rigidBodies.push_back(
+                        Entity::AddEntity(
+                            Transform(pos, scale), Collider(scale),
+                            RigidBody(
+                                velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                                glm::dmat3(
+                                    (1.0 / 12.0) * (scale.y * scale.y * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                                    (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.z * scale.z * 4.0), 0.0, 0.0, 0.0,
+                                    (1.0 / 12.0) * (scale.x * scale.x * 4.0 + scale.y * scale.y * 4.0)
+                                ),
+                                rest, sF, dF
                             ),
-                            rest, sF, dF
-                        ),
-                        MeshArray(0, rand() % 3, type)
-                    ));
+                            MeshArray(0, rand() % 3, type)
+                        )
+                    );
                 }
                 if (type == 2) {
-                    rigidBodies.push_back(Entity::AddEntity(
-                        Transform(pos, {scale.y, scale.y, scale.x}), Collider(scale.x, scale.y),
-                        RigidBody(
-                            velocity, {0, 0, 0}, {0, 0, 0}, mass,
-                            glm::dmat3(
-                                (1.0 / 2.0) * scale.y * scale.y * 4, 0.0, 0.0, 0.0,
-                                (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4), 0.0, 0.0, 0.0,
-                                (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4)
+                    rigidBodies.push_back(
+                        Entity::AddEntity(
+                            Transform(pos, {scale.y, scale.y, scale.x}), Collider(scale.x, scale.y),
+                            RigidBody(
+                                velocity, {0, 0, 0}, {0, 0, 0}, mass,
+                                glm::dmat3(
+                                    (1.0 / 2.0) * scale.y * scale.y * 4, 0.0, 0.0, 0.0,
+                                    (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4), 0.0, 0.0, 0.0,
+                                    (1.0 / 12.0) * (3.0 * scale.y * scale.y * 4 + scale.x * scale.x * 4)
+                                ),
+                                rest, sF, dF
                             ),
-                            rest, sF, dF
-                        ),
-                        MeshArray(0, rand() % 3, type)
-                    ));
+                            MeshArray(0, rand() % 3, type)
+                        )
+                    );
                 }
                 const auto &b = rigidBodies.back().GetComponent<Collider>();
-                for (int i = 0; i < 10; i++) {
+                for (int i = 0; i < 40; i++) {
                     bool colliding = false;
                     for (const auto &a : ColliderManager::components)
                         if (&a != &b && ColliderManager::AreColliding(a, b)) {
                             rigidBodies.back().GetComponent<Transform>().position.z +=
-                                rand() / double(RAND_MAX) * 5 + 3;
+                                rand() / double(RAND_MAX) * 7 + 5;
                             colliding = true;
                             break;
                         }

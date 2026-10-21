@@ -4,6 +4,7 @@
 #include "SpatialHashGrid.h"
 #include "UISystems.h"
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <execution>
 #include <math.h>
@@ -56,36 +57,28 @@ class Physics : public ECS::System<RigidBody> {
             rb.AddForce(gravity, subDeltaT);
             rb.Integrate(subDeltaT);
         }
-        ParticlePhysics::Integrate(subDeltaT);
+        // ParticlePhysics::Integrate(subDeltaT);
 
         std::vector<PenetrationConstraint> penetrations;
-        std::for_each(
-            std::execution::par, possibleColliders.begin(), possibleColliders.end(),
-            [&penetrations, &subDeltaT](auto &&pair) {
-                PenetrationConstraint t;
-                if (ColliderManager::GetPenetration(*pair.a, *pair.b, &t)) { penetrations.emplace_back(std::move(t)); }
-            }
-        );
+        for (const auto &pair : possibleColliders) {
+            PenetrationConstraint t;
+            if (ColliderManager::GetPenetration(*pair.a, *pair.b, &t)) penetrations.emplace_back(std::move(t));
+        }
 
         // Position Solve.
         for (int k = 0; k < SettingsSystem::solveIterations; k++) {
-            std::for_each(
-                std::execution::par, penetrations.begin(), penetrations.end(),
-                [&subDeltaT](auto &&penetration) { penetration.SolvePositions(subDeltaT); }
-            );
+            for (auto &penetration : penetrations) penetration.SolvePositions(subDeltaT);
         }
 
-        ParticlePhysics::HandleConstraints(subDeltaT);
+        // ParticlePhysics::HandleConstraints(subDeltaT);
 
         // Velocity update.
-        std::for_each(std::execution::par_unseq, components.begin(), components.end(), [&subDeltaT](auto &&rb) {
-            rb.UpdateVelocities(subDeltaT);
-        });
-        ParticlePhysics::UpdateVelocities(subDeltaT);
+        for (auto &rb : components) rb.UpdateVelocities(subDeltaT);
+        // ParticlePhysics::UpdateVelocities(subDeltaT);
 
         // Velocity Solve.
         for (auto &&p : penetrations) p.SolveVelocities(glm::length(gravity), subDeltaT);
-        ParticlePhysics::SolveVelocities(subDeltaT);
+        // ParticlePhysics::SolveVelocities(subDeltaT);
     }
 };
 inline dvec3 Physics::gravity = {0, 0, -9.81};

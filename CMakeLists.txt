@@ -9,13 +9,12 @@ set(TESTS_ROOT "${PROJECT_SOURCE_DIR}/tests")
 set(SRC_ROOT "${PROJECT_SOURCE_DIR}/src")
 set(RESOURCES_ROOT "${PROJECT_SOURCE_DIR}/resources")
 set(RESOURCES_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/resources")
-set(SHADER_COMPILER_DIR "C:/VulkanSDK/1.3.261.1/Bin/glslc.exe")
 set(SHADER_ROOT "${SRC_ROOT}/shaders")
 set(SHADER_OUTPUT_DIR "${RESOURCES_OUTPUT_DIR}/shaders")
-set(CMAKE_EXE_LINKER_FLAGS "-static")
+# set(CMAKE_EXE_LINKER_FLAGS "-static")
 
 # set(CMAKE_CXX_FLAGS "-O3 -Wall -Wextra")
-set(CMAKE_CXX_FLAGS "-g -pg -no-pie")
+# set(CMAKE_CXX_FLAGS "-g -pg -no-pie")
 
 set(SRC
     ${SRC_ROOT}/Renderer.cpp
@@ -56,11 +55,15 @@ set(RESOURCES
 file(MAKE_DIRECTORY ${TESTS_ROOT} ${SRC_ROOT} ${RESOURCES_ROOT} ${RESOURCES_OUTPUT_DIR} ${SHADER_ROOT} ${SHADER_OUTPUT_DIR})
 
 # SHADERS
+find_program(GLSLC_EXECUTABLE glslc)
+if(NOT GLSLC_EXECUTABLE)
+    message(FATAL_ERROR "glslc not found. Set GLSLC_EXECUTABLE manually or add to PATH.")
+endif()
 foreach(SHADER ${SHADERS})
     string(REPLACE "${SHADER_ROOT}/" "" SHADER_NAME "${SHADER}")
     add_custom_command(
         OUTPUT "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
-        COMMAND "${SHADER_COMPILER_DIR}" "${SHADER}" -I"${CMAKE_CURRENT_SOURCE_DIR}/include" -o "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
+        COMMAND "${GLSLC_EXECUTABLE}" "${SHADER}" -I"${CMAKE_CURRENT_SOURCE_DIR}/include" -o "${SHADER_OUTPUT_DIR}/${SHADER_NAME}.spv"
         DEPENDS "${SHADER}"
         COMMENT "Compiling Shader: ${SHADER_NAME}.spv"
     )
@@ -84,23 +87,38 @@ endforeach()
 add_custom_target(Resources ALL DEPENDS ${RESOURCE_DEPEND})
 
 # Physics
+include(FetchContent)
+FetchContent_Declare(
+  VGraphics
+  GIT_REPOSITORY "https://github.com/Sfafg/VGraphics.git"
+  GIT_TAG main
+)
+FetchContent_MakeAvailable(VGraphics)
+FetchContent_Declare(
+  glfw
+  GIT_REPOSITORY https://github.com/glfw/glfw.git
+  GIT_TAG master
+  CMAKE_CACHE_ARGS
+    -DGLFW_BUILD_WAYLAND:BOOL=ON
+    -DGLFW_BUILD_X11:BOOL=OFF
+    -DGLFW_BUILD_DOCS:BOOL=OFF
+)
+FetchContent_MakeAvailable(glfw)
+find_package(Vulkan REQUIRED)
+find_package(TBB REQUIRED)
+
 add_executable(Physics ${SRC} ${TESTS_ROOT}/Source.cpp)
+target_link_libraries(Physics PRIVATE glfw Vulkan::Vulkan TBB::tbb VGraphics )
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    target_link_libraries(Physics PRIVATE VGraphics-d glfw3 vulkan-1)
-endif()
-
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    target_link_libraries(Physics PRIVATE VGraphics glfw3 vulkan-1)
-endif()
-
-target_precompile_headers(Physics PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/VG/VG.h")
+target_precompile_headers(Physics PUBLIC "${VGraphics_SOURCE_DIR}/src/VG/VG.h")
+target_include_directories(Physics PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    $<INSTALL_INTERFACE:include>
+)
 
 target_include_directories(Physics PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
-)
-target_link_directories(Physics PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/"
+    "${VGraphics_SOURCE_DIR}/src"
 )
 add_dependencies(Physics Shaders Resources)
