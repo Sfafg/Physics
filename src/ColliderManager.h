@@ -109,7 +109,6 @@ class ColliderManager : public ECS::System<Collider> {
     /// @param penetration wyjściowy ogranicznik penetracji
     /// @return Prawda jeżeli zachodzi kolizja, fałsz jeżeli nie ma kolizji
     static bool GetPenetration(const Collider &a, const Collider &b, PenetrationConstraint *penetration);
-    static bool GetPenetration(const Collider &a, const Particle &b, PenetrationConstraint *penetration);
     static bool AreColliding(const Collider &a, const Collider &b) {
         Support simplex[4];
         return GJK(a, b, simplex);

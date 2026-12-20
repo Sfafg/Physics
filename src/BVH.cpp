@@ -14,10 +14,9 @@ BVH::Node::Node(Collider *c, double deltaT) : left(nullptr), collider(c) {
     glm::dvec3 extremeDirections[] = {glm::dvec3(-1, 0, 0), glm::dvec3(1, 0, 0), glm::dvec3(0, 1, 0),
                                       glm::dvec3(0, -1, 0), glm::dvec3(0, 0, 1), glm::dvec3(0, 0, -1)};
 
-    double margin = 0;
-    if (c->HasComponent<RigidBody>()) margin = glm::length(c->GetComponent<RigidBody>().velocity);
-    else if (c->HasComponent<Particle>()) margin = glm::length(c->GetComponent<Particle>().velocity);
-    margin *= deltaT * 2;
+    const float k = 4;
+    double margin = glm::length(c->GetComponent<RigidBody>().velocity);
+    margin *= deltaT * k;
 
     for (auto &&i : extremeDirections) {
         glm::dvec3 extremePoint = collider->SupportMapping(i) + i * (1 + margin);

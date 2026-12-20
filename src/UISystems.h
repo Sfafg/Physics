@@ -80,6 +80,8 @@ class SettingsSystem {
     static int partitioningSchema;
     static int solveIterations;
     static int subStepCount;
+    static glm::vec3 gravity;
+    static float timeStep;
     static bool stop;
     static bool doAStep;
     static bool settingsChanged;
@@ -99,7 +101,7 @@ class SettingsSystem {
         ImGui::SetWindowFontScale(0.8f);
 
         const char *partitioningSchemas[] = {"Basic", "Spatial Hashing", "BVH"};
-        if (ImGui::BeginCombo("Select partitioning schema", partitioningSchemas[partitioningSchema])) {
+        if (ImGui::BeginCombo("Partitioning schema", partitioningSchemas[partitioningSchema])) {
             for (int i = 0; i < 3; ++i) {
                 bool is_selected = (partitioningSchema == i);
                 if (ImGui::Selectable(partitioningSchemas[i], is_selected)) partitioningSchema = i;
@@ -109,12 +111,15 @@ class SettingsSystem {
             ImGui::EndCombo();
         }
         int subStepCount_ = subStepCount;
-        ImGui::SliderInt("Podkroki", &subStepCount, 1, 16);
-        ImGui::Checkbox("Stop", &stop);
+        ImGui::SliderInt("Substeps", &subStepCount, 1, 64);
         ImGui::SliderInt("Solve Iterations", &solveIterations, 1, 16);
 
+        ImGui::SliderFloat3("gravity", &gravity.x, -20, 20, "%.2f");
+        ImGui::SliderFloat("timeStep", &timeStep, 0.001, 0.5, "%.3f");
+        ImGui::Checkbox("Stop", &stop);
+
         static bool bReleased = false;
-        if (ImGui::Button("Przejdz o krok")) {
+        if (ImGui::Button("Step once")) {
             stop = true;
             if (bReleased) {
                 doAStep = true;
@@ -150,7 +155,7 @@ class SettingsSystem {
         ImGui::SliderFloat("Dynamic Friction", &dynamicFriction, 0.0, 1, "%.2f");
 
         static bool objectButtonReleased = true;
-        if (ImGui::Button("Dodaj obiekt")) {
+        if (ImGui::Button("Add object")) {
             if (objectButtonReleased) {
                 shouldAddObject = true;
                 objectButtonReleased = false;
@@ -166,6 +171,8 @@ class SettingsSystem {
 inline int SettingsSystem::partitioningSchema = 2;
 inline int SettingsSystem::solveIterations = 1;
 inline int SettingsSystem::subStepCount = 8;
+inline glm::vec3 SettingsSystem::gravity = {0, 0, -9.81};
+inline float SettingsSystem::timeStep = 1.0 / 30.0;
 inline bool SettingsSystem::stop = false;
 inline bool SettingsSystem::doAStep = false;
 inline bool SettingsSystem::settingsChanged = true;

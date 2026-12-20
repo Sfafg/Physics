@@ -1,3 +1,4 @@
+#include "glm/fwd.hpp"
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLFW_INCLUDE_NONE
@@ -16,6 +17,7 @@
 #include <iostream>
 #include <math.h>
 #include <fenv.h>
+#include <chrono>
 
 extern "C" {
 typedef struct VkInstance_T *VkInstance;
@@ -109,9 +111,7 @@ int main() {
     /* glfwWindowHint(GLFW_DECORATED, GLFW_FALSE); */
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     glfwWindowHint(GLFW_CURSOR_HIDDEN, GLFW_TRUE);
-    GLFWmonitor *monitor = glfwGetPrimaryMonitor();
-    const GLFWvidmode *vidmode = glfwGetVideoMode(monitor);
-    GLFWwindow *window = glfwCreateWindow(vidmode->width, vidmode->height - 50, "Physics", nullptr, nullptr);
+    GLFWwindow *window = glfwCreateWindow(1920, 1080, "Physics", nullptr, nullptr);
 
     int w, h;
     glfwGetFramebufferSize(window, &w, &h);
@@ -189,7 +189,19 @@ int main() {
 
     rigidBodies.push_back(
         Entity::AddEntity(
-            Transform({0, 0, 0}, {100, 100, 1}), Collider({100, 100, 1}),
+            Transform({0, 0, 0}, {50, 50, 1}), Collider({50, 50, 1}),
+            RigidBody(
+                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
+                glm::mat3(std::numeric_limits<double>::infinity()), 0, 1, 0
+            ),
+            MeshArray(0, 0, 1)
+        )
+    );
+
+    rigidBodies.push_back(
+        Entity::AddEntity(
+            Transform({0, 50, 5}, {80, 30, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{1, 0, 0})),
+            Collider({80, 30, 1}),
             RigidBody(
                 {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
                 glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
@@ -200,20 +212,8 @@ int main() {
 
     rigidBodies.push_back(
         Entity::AddEntity(
-            Transform({0, 50, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{1, 0, 0})),
-            Collider({150, 30, 1}),
-            RigidBody(
-                {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
-            ),
-            MeshArray(0, 0, 1)
-        )
-    );
-
-    rigidBodies.push_back(
-        Entity::AddEntity(
-            Transform({0, -50, 5}, {150, 30, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{1, 0, 0})),
-            Collider({150, 30, 1}),
+            Transform({0, -50, 5}, {80, 30, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{1, 0, 0})),
+            Collider({80, 30, 1}),
             RigidBody(
                 {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
                 glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
@@ -223,11 +223,11 @@ int main() {
     );
     rigidBodies.push_back(
         Entity::AddEntity(
-            Transform({50, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{0, -1, 0})),
-            Collider({30, 150, 1}),
+            Transform({50, 0, 5}, {30, 80, 1}, glm::angleAxis(glm::radians(10.0), glm::dvec3{0, -1, 0})),
+            Collider({30, 80, 1}),
             RigidBody(
                 {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
-                glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
+                glm::mat3(std::numeric_limits<double>::infinity()), 1, 1
             ),
             MeshArray(0, 0, 1)
         )
@@ -235,29 +235,13 @@ int main() {
 
     rigidBodies.push_back(
         Entity::AddEntity(
-            Transform({-50, 0, 5}, {30, 150, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{0, -1, 0})),
-            Collider({30, 150, 1}),
+            Transform({-50, 0, 5}, {30, 80, 1}, glm::angleAxis(glm::radians(-10.0), glm::dvec3{0, -1, 0})),
+            Collider({30, 80, 1}),
             RigidBody(
                 {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, std::numeric_limits<double>::infinity(),
                 glm::mat3(std::numeric_limits<double>::infinity()), 1, 0.1
             ),
             MeshArray(0, 0, 1)
-        )
-    );
-
-    rigidBodies.push_back(
-        Entity::AddEntity(
-            Transform({0, 0, 5}, {1, 1, 1}), Collider(1, 1),
-            RigidBody({0, 0, 0}, {0, 0, 0}, {0, 0, 0}, 2, glm::dmat3(2.0 / 5.0), 1.0, 0.4, 0.4),
-            MeshArray(0, rand() % 3, 2)
-        )
-    );
-
-    rigidBodies.push_back(
-        Entity::AddEntity(
-            Transform({0, 0, 5}, {1, 1, 1}), Collider(1, 1),
-            RigidBody({0, 0, 0}, {0, 0, 0}, {0, 0, 0}, 2, glm::dmat3(2.0 / 5.0), 1.0, 0.4, 0.4),
-            MeshArray(0, rand() % 3, 2)
         )
     );
 
@@ -270,7 +254,7 @@ int main() {
     /*  */
     /*     auto start = high_resolution_clock::now(); */
     /*     for (int j = 0; j < 100; j++) Physics::Update(); */
-    /*     auto end = high_resolution_clock::now(); */
+    /*     auto end = high_resolutin_clock::now(); */
     /*  */
     /*     std::cout << duration_cast<microseconds>(end - start).count() / 1000.0 << '\n'; */
     /* } */
@@ -325,7 +309,15 @@ int main() {
     Input::Init(window);
     std::signal(SIGFPE, signalHandler);
     enableFPE();
+
+    const double fpsLimit = 1.0 / 30.0;
+    auto lastUpdateTime = std::chrono::high_resolution_clock::now();
+
     while (!glfwWindowShouldClose(window)) {
+        auto start = std::chrono::high_resolution_clock::now();
+        double deltaTime = std::chrono::duration<double>(start - lastUpdateTime).count();
+        lastUpdateTime = start;
+
         glfwPollEvents();
         if (glfwGetKey(window, GLFW_KEY_ESCAPE)) glfwSetWindowShouldClose(window, true);
 
@@ -342,6 +334,9 @@ int main() {
         if (!SettingsSystem::stop || SettingsSystem::doAStep) {
             SettingsSystem::doAStep = false;
             Physics::subStepCount = SettingsSystem::subStepCount;
+            Physics::gravity = SettingsSystem::gravity;
+            if (SettingsSystem::timeStep < 0.001) SettingsSystem::timeStep = 0.001;
+            Physics::deltaT = SettingsSystem::timeStep;
             Physics::Update();
 
             if ((glfwGetKey(window, GLFW_KEY_SPACE) && frame % 20 == 0) || SettingsSystem::shouldAddObject) {
@@ -420,6 +415,8 @@ int main() {
         UISystem::End(Renderer::GetCurrentCmdBuffer());
         Renderer::Present(generalQueue);
         frame++;
+        auto elapsed = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - start).count();
+        if (elapsed < fpsLimit) { std::this_thread::sleep_for(std::chrono::duration<double>(fpsLimit - elapsed)); }
     }
     UISystem::Destroy();
     Renderer::Destroy();

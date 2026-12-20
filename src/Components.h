@@ -70,28 +70,6 @@ struct Collider : public ECS::Component<Collider> {
     glm::dvec3 LocalSupportMapping(glm::dvec3 direction) const;
 };
 
-struct Particle : public ECS::Component<Particle> {
-    glm::dvec3 velocity;
-    glm::dvec3 previousVelocity;
-    glm::dvec3 previousPosition;
-    double inverseMass;
-    Particle(glm::dvec3 velocity, double mass)
-        : velocity(velocity), previousVelocity(velocity), inverseMass(1.0 / mass) {}
-
-    glm::dvec3 &GetPosition();
-    double GetMass() const;
-
-    void AddForce(const glm::dvec3 &force, double deltaT);
-    void ApplyPositionalImpulse(const glm::dvec3 &impulse);
-    void ApplyVelocityImpulse(const glm::dvec3 &impulse);
-
-  private:
-    void Integrate(double deltaT);
-    void UpdateVelocities(double deltaT);
-
-    friend class ParticlePhysics;
-};
-
 /// @brief Komponent przechowujacy dane ciała sztywnego.
 struct RigidBody : public ECS::Component<RigidBody> {
     glm::dvec3 velocity;
@@ -120,6 +98,8 @@ struct RigidBody : public ECS::Component<RigidBody> {
 
     glm::dvec3 &GetPosition();
     glm::dquat &GetRotation();
+    glm::dmat3 GetWorldInertiaTensor() const;
+    glm::dmat3 GetWorldInverseInertiaTensor() const;
     double GetMass(const glm::dvec3 &point, const glm::dvec3 &normal) const;
 
     void AddForce(const glm::dvec3 &force, double deltaT);
@@ -133,4 +113,4 @@ struct RigidBody : public ECS::Component<RigidBody> {
     friend class Physics;
 };
 
-ENTITY(Transform, MeshArray, Collider, RigidBody, Particle);
+ENTITY(Transform, MeshArray, Collider, RigidBody);

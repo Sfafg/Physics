@@ -1,4 +1,6 @@
 #include "Components.h"
+#include "glm/gtc/quaternion.hpp"
+#include "glm/matrix.hpp"
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/quaternion.hpp>
 
@@ -60,6 +62,7 @@ glm::dvec3 Collider::LocalSupportMapping(glm::dvec3 direction) const {
 
     case Collider::Type::Box:
         return glm::dvec3{direction.x > 0 ? 1 : -1, direction.y > 0 ? 1 : -1, direction.z > 0 ? 1 : -1} * size;
+        return glm::dvec3{direction.x > 0 ? 1 : -1, direction.y > 0 ? 1 : -1, direction.z > 0 ? 1 : -1} * size;
 
     case Collider::Type::Cylinder: {
         if (direction.x == 0 && direction.y == 0)
@@ -91,32 +94,6 @@ glm::dmat3 GetInertiaTensor(glm::dvec3 scale, Collider::Type type) {
     }
 }
 
-glm::dvec3 &Particle::GetPosition() { return GetComponent<Transform>().position; }
-double Particle::GetMass() const {
-    if (inverseMass == 0) return std::numeric_limits<double>::infinity();
-    return 1.0 / inverseMass;
-}
-
-void Particle::AddForce(const glm::dvec3 &force, double deltaT) {
-    if (inverseMass == 0) return;
-    velocity += force * deltaT;
-}
-
-void Particle::ApplyPositionalImpulse(const glm::dvec3 &impulse) { GetPosition() += impulse * inverseMass; }
-
-void Particle::ApplyVelocityImpulse(const glm::dvec3 &impulse) { velocity += impulse * inverseMass; }
-
-void Particle::Integrate(double deltaT) {
-    previousPosition = GetPosition();
-    previousVelocity = velocity;
-
-    if (inverseMass == 0) return;
-
-    GetPosition() += velocity * deltaT;
-}
-
-void Particle::UpdateVelocities(double deltaT) { velocity = (GetPosition() - previousPosition) / deltaT; }
-
 RigidBody::RigidBody() {}
 
 RigidBody::RigidBody(
@@ -138,8 +115,19 @@ glm::dvec3 &RigidBody::GetPosition() { return GetComponent<Transform>().position
 
 glm::dquat &RigidBody::GetRotation() { return GetComponent<Transform>().rotation; }
 
+glm::dmat3 RigidBody::GetWorldInertiaTensor() const {
+    glm::dmat3 R = glm::mat3_cast(GetComponent<Transform>().rotation);
+    return R * inertiaTensor * glm::transpose(R);
+}
+
+glm::dmat3 RigidBody::GetWorldInverseInertiaTensor() const {
+    glm::dmat3 R = glm::mat3_cast(GetComponent<Transform>().rotation);
+    return R * inverseInertiaTensor * glm::transpose(R);
+}
+
 double RigidBody::GetMass(const glm::dvec3 &point, const glm::dvec3 &normal) const {
-    return inverseMass + glm::dot(glm::cross(point, normal), inverseInertiaTensor * glm::cross(point, normal));
+    glm::dvec3 rn = glm::cross(point, normal);
+    return inverseMass + glm::dot(rn, GetWorldInverseInertiaTensor() * rn);
 }
 
 void RigidBody::AddForce(const glm::dvec3 &force, double deltaT) {
@@ -150,12 +138,12 @@ void RigidBody::AddForce(const glm::dvec3 &force, double deltaT) {
 
 void RigidBody::ApplyPositionalImpulse(const glm::dvec3 &impulse, const glm::dvec3 &point) {
     GetPosition() += impulse * inverseMass;
-    GetRotation() += 0.5 * glm::dquat(0, inverseInertiaTensor * glm::cross(point, impulse)) * GetRotation();
+    GetRotation() += 0.5 * glm::dquat(0, GetWorldInverseInertiaTensor() * glm::cross(point, impulse)) * GetRotation();
 }
 
 void RigidBody::ApplyVelocityImpulse(const glm::dvec3 &impulse, const glm::dvec3 &point) {
     velocity += impulse * inverseMass;
-    angularVelocity += inverseInertiaTensor * glm::cross(point, impulse);
+    angularVelocity += GetWorldInverseInertiaTensor() * glm::cross(point, impulse);
 }
 
 void RigidBody::Integrate(double deltaT) {
@@ -166,7 +154,7 @@ void RigidBody::Integrate(double deltaT) {
 
     if (inverseMass == 0) return;
 
-    angularVelocity += deltaT * inverseInertiaTensor * -glm::cross(angularVelocity, inertiaTensor * angularVelocity);
+    angularVelocity += deltaT * GetWorldInverseInertiaTensor() * -glm::cross(angularVelocity, GetWorldInertiaTensor() * angularVelocity);
 
     GetPosition() += velocity * deltaT;
     GetRotation() += deltaT * 0.5 * glm::dquat(0, angularVelocity) * GetRotation();

@@ -245,11 +245,8 @@ bool AABBSphereCollision(const Collider &box, const Collider &sphere, Penetratio
     return false;
 }
 bool ColliderManager::GetPenetration(const Collider &a, const Collider &b, PenetrationConstraint *penetration) {
-    double aInvMass, bInvMass;
-    if (a.HasComponent<RigidBody>()) aInvMass = a.GetComponent<RigidBody>().inverseMass;
-    else aInvMass = a.GetComponent<Particle>().inverseMass;
-    if (b.HasComponent<RigidBody>()) bInvMass = b.GetComponent<RigidBody>().inverseMass;
-    else bInvMass = b.GetComponent<Particle>().inverseMass;
+    double aInvMass = a.GetComponent<RigidBody>().inverseMass;
+    double bInvMass = b.GetComponent<RigidBody>().inverseMass;
     if (aInvMass + bInvMass == 0) return false;
 
     auto &&aTr = a.GetComponent<Transform>();
@@ -340,6 +337,7 @@ std::vector<PenetrationConstraint> ColliderManager::GetPenetrations(
 
 std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossibleColliders_BVH(double deltaT) {
     BVH bvh(components, {-100, -100, -50}, {100, 100, 50}, deltaT);
+    const float k = 4;
 
     std::unordered_set<CollisionPair, CollisionPair::Hash> pairs;
     auto t = bvh.GetOverlappingColliderPairs();
@@ -347,18 +345,14 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
         auto &a = *std::get<0>(i);
         auto &b = *std::get<1>(i);
 
-        double speedA = 0.0f;
-        if (a.HasComponent<RigidBody>()) speedA = glm::length(a.GetComponent<RigidBody>().velocity);
-        else if (a.HasComponent<Particle>()) speedA = glm::length(a.GetComponent<Particle>().velocity);
+        double speedA = glm::length(a.GetComponent<RigidBody>().velocity);
 
-        double radiusA = a.boundingSphereRadius * (speedA * deltaT * 2 + 1);
+        double radiusA = a.boundingSphereRadius * (speedA * deltaT * k + 1);
         dvec3 positionA = a.GetComponent<Transform>().position;
 
-        double speedB = 0.0f;
-        if (b.HasComponent<RigidBody>()) speedB = glm::length(b.GetComponent<RigidBody>().velocity);
-        else if (b.HasComponent<Particle>()) speedB = glm::length(b.GetComponent<Particle>().velocity);
+        double speedB = glm::length(b.GetComponent<RigidBody>().velocity);
 
-        double radiusB = b.boundingSphereRadius * (speedB * deltaT * 2 + 1);
+        double radiusB = b.boundingSphereRadius * (speedB * deltaT * k + 1);
         dvec3 positionB = b.GetComponent<Transform>().position;
         glm::dvec3 normal = positionB - positionA;
         double d = glm::dot(normal, normal);
@@ -367,11 +361,8 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
         d = glm::sqrt(d);
         if (d == 0) normal = dvec3(0, 0, 1);
         else normal /= d;
-        dvec3 s1 = a.SupportMapping(normal) + normal * (speedA * deltaT * 2 + 1);
-        dvec3 s2 = b.SupportMapping(-normal) - normal * (speedB * deltaT * 2 + 1);
-
-        // Separating axis theorem.
-        if (glm::dot(normal, s1) < glm::dot(normal, s2)) continue;
+        dvec3 s1 = a.SupportMapping(normal) + normal * (speedA * deltaT * k + 1);
+        dvec3 s2 = b.SupportMapping(-normal) - normal * (speedB * deltaT * k + 1);
 
         pairs.insert(CollisionPair{&a, &b});
     }
@@ -381,6 +372,7 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
     static SpatialHashGrid grid(4096, 4.0f);
     grid.Clear();
 
+    const float k = 4;
     std::vector<Collider *> extraChecks;
     for (auto &&i : components) {
         double speed = 0.0f;
@@ -390,9 +382,9 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
                 continue;
             }
             speed = glm::length(i.GetComponent<RigidBody>().velocity);
-        } else if (i.HasComponent<Particle>()) speed = glm::length(i.GetComponent<Particle>().velocity);
+        }
 
-        grid.Insert(&i, speed * deltaT * 2);
+        grid.Insert(&i, speed * deltaT * k);
     }
 
     std::unordered_set<CollisionPair, CollisionPair::Hash> pairs;
@@ -402,20 +394,17 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
         if (i.HasComponent<RigidBody>())
             if (i.GetComponent<RigidBody>().inverseMass == 0) continue;
 
-        double speed = 0.0f;
-        if (i.HasComponent<RigidBody>()) speed = glm::length(i.GetComponent<RigidBody>().velocity);
-        else if (i.HasComponent<Particle>()) speed = glm::length(i.GetComponent<Particle>().velocity);
+        double speed = glm::length(i.GetComponent<RigidBody>().velocity);
 
-        double radiusA = i.boundingSphereRadius * (speed * deltaT * 2 + 1);
+        double radiusA = i.boundingSphereRadius * (speed * deltaT * k + 1);
         dvec3 positionA = i.GetComponent<Transform>().position;
-        for (auto &&j : grid.Query(&i, speed * deltaT * 2)) {
+        for (auto &&j : grid.Query(&i, speed * deltaT * k)) {
             if (&i == j) continue;
             if (pairs.contains(CollisionPair{j, &i}) || pairs.contains(CollisionPair{&i, j})) continue;
 
-            if (j->HasComponent<RigidBody>()) speed = glm::length(j->GetComponent<RigidBody>().velocity);
-            else if (j->HasComponent<Particle>()) speed = glm::length(j->GetComponent<Particle>().velocity);
+            speed = glm::length(j->GetComponent<RigidBody>().velocity);
 
-            double radiusB = j->boundingSphereRadius * (speed * deltaT * 2 + 1);
+            double radiusB = j->boundingSphereRadius * (speed * deltaT * k + 1);
             dvec3 positionB = j->GetComponent<Transform>().position;
             glm::dvec3 d = positionB - positionA;
 
@@ -427,10 +416,9 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
             if (&i == j) continue;
             if (pairs.contains(CollisionPair{j, &i}) || pairs.contains(CollisionPair{&i, j})) continue;
 
-            if (j->HasComponent<RigidBody>()) speed = glm::length(j->GetComponent<RigidBody>().velocity);
-            else if (j->HasComponent<Particle>()) speed = glm::length(j->GetComponent<Particle>().velocity);
+            speed = glm::length(j->GetComponent<RigidBody>().velocity);
 
-            double radiusB = j->boundingSphereRadius * (speed * deltaT * 2 + 1);
+            double radiusB = j->boundingSphereRadius * (speed * deltaT * k + 1);
             dvec3 positionB = j->GetComponent<Transform>().position;
             glm::dvec3 d = positionB - positionA;
 
@@ -444,21 +432,19 @@ std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossi
 std::unordered_set<CollisionPair, CollisionPair::Hash> ColliderManager::GetPossibleColliders_Brute(double deltaT) {
     std::unordered_set<CollisionPair, CollisionPair::Hash> pairs;
 
+    const float k = 4;
     for (auto &&i : components) {
-        double speed = 0.0f;
-        if (i.HasComponent<RigidBody>()) speed = glm::length(i.GetComponent<RigidBody>().velocity);
-        else if (i.HasComponent<Particle>()) speed = glm::length(i.GetComponent<Particle>().velocity);
+        double speed = glm::length(i.GetComponent<RigidBody>().velocity);
 
-        double radiusA = i.boundingSphereRadius * (speed * deltaT * 2 + 1);
+        double radiusA = i.boundingSphereRadius * (speed * deltaT * k + 1);
         dvec3 positionA = i.GetComponent<Transform>().position;
         for (auto &&j : components) {
             if (&i == &j) continue;
             if (pairs.contains(CollisionPair{&j, &i}) || pairs.contains(CollisionPair{&i, &j})) continue;
 
-            if (j.HasComponent<RigidBody>()) speed = glm::length(j.GetComponent<RigidBody>().velocity);
-            else if (j.HasComponent<Particle>()) speed = glm::length(j.GetComponent<Particle>().velocity);
+            speed = glm::length(j.GetComponent<RigidBody>().velocity);
 
-            double radiusB = j.boundingSphereRadius * (speed * deltaT * 2 + 1);
+            double radiusB = j.boundingSphereRadius * (speed * deltaT * k + 1);
             dvec3 positionB = j.GetComponent<Transform>().position;
             glm::dvec3 d = positionB - positionA;
 

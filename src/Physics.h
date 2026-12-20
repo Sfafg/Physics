@@ -17,16 +17,6 @@ using dvec2 = glm::dvec2;
 using dvec3 = glm::dvec3;
 using dquat = glm::dquat;
 
-class ParticlePhysics : public ECS::System<Particle> {
-  public:
-    static std::vector<DistanceConstraint> distConstraints;
-    static void Integrate(double subDeltaT);
-    static void HandleConstraints(double subDeltaT);
-    static void UpdateVelocities(double subDeltaT);
-    static void SolveVelocities(double subDeltaT);
-};
-inline std::vector<DistanceConstraint> ParticlePhysics::distConstraints = {};
-
 /// @brief System zajmujący się dynamiką obiektów sztywnych.
 /// @details Działa na podstawie metody XPBD(Extended Position Based Dynamics), kolizje wykrywane są z pomocą klasy
 /// ColliderManager.
@@ -57,7 +47,6 @@ class Physics : public ECS::System<RigidBody> {
             rb.AddForce(gravity, subDeltaT);
             rb.Integrate(subDeltaT);
         }
-        // ParticlePhysics::Integrate(subDeltaT);
 
         std::vector<PenetrationConstraint> penetrations;
         for (const auto &pair : possibleColliders) {
@@ -70,37 +59,13 @@ class Physics : public ECS::System<RigidBody> {
             for (auto &penetration : penetrations) penetration.SolvePositions(subDeltaT);
         }
 
-        // ParticlePhysics::HandleConstraints(subDeltaT);
-
         // Velocity update.
         for (auto &rb : components) rb.UpdateVelocities(subDeltaT);
-        // ParticlePhysics::UpdateVelocities(subDeltaT);
 
         // Velocity Solve.
         for (auto &&p : penetrations) p.SolveVelocities(glm::length(gravity), subDeltaT);
-        // ParticlePhysics::SolveVelocities(subDeltaT);
     }
 };
 inline dvec3 Physics::gravity = {0, 0, -9.81};
 inline double Physics::deltaT = 1.0 / 70.0;
 inline int Physics::subStepCount = 8;
-
-inline void ParticlePhysics::Integrate(double subDeltaT) {
-    for (auto &&p : components) {
-        p.AddForce(Physics::gravity, subDeltaT);
-        p.Integrate(subDeltaT);
-    }
-}
-inline void ParticlePhysics::HandleConstraints(double subDeltaT) {
-    std::for_each(std::execution::par, distConstraints.begin(), distConstraints.end(), [&subDeltaT](auto &&c) {
-        c.SolvePositions(subDeltaT);
-    });
-}
-inline void ParticlePhysics::UpdateVelocities(double subDeltaT) {
-    std::for_each(std::execution::par_unseq, components.begin(), components.end(), [&subDeltaT](auto &&p) {
-        p.UpdateVelocities(subDeltaT);
-    });
-}
-inline void ParticlePhysics::SolveVelocities(double subDeltaT) {
-    for (auto &&c : distConstraints) c.SolveVelocities(subDeltaT);
-}

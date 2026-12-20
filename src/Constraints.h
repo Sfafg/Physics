@@ -17,7 +17,7 @@ class PenetrationConstraint {
     double depth;
 
   private:
-    double normalLambda;
+    double normalLambda = 0.0;
 
   public:
     PenetrationConstraint();
@@ -35,20 +35,4 @@ class PenetrationConstraint {
   private:
     dvec3 GetR1() const;
     dvec3 GetR2() const;
-};
-
-class DistanceConstraint {
-  public:
-    Particle *a;
-    Particle *b;
-    double complience;
-    double restLength;
-    DistanceConstraint(Particle *a, Particle *b, double complience, double restLength)
-        : a(a), b(b), complience(complience), restLength(restLength) {}
-    DistanceConstraint(Particle *a, Particle *b, double complience = 0.0)
-        : a(a), b(b), complience(complience),
-          restLength(glm::distance(a->GetComponent<Transform>().position, b->GetComponent<Transform>().position)) {}
-
-    void SolvePositions(double deltaT);
-    void SolveVelocities(double deltaT);
 };
